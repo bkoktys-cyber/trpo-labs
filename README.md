@@ -77,3 +77,33 @@ pytest -q
 ```bash
 python scripts/export_openapi.py     # обновить openapi.yaml
 ```
+
+## ЛР5. Развёртывание в Docker
+
+Нужен Docker Desktop. Из корня проекта:
+
+```bash
+docker compose up -d --build      # собрать образ сервера и запустить сервер + PostgreSQL
+docker compose ps                 # оба контейнера должны быть Up (db — healthy)
+```
+
+* API: http://localhost:8000/api/v1/cars
+* Документация (Swagger): http://localhost:8000/docs
+* База в контейнере: `docker exec -it car_rental_db psql -U postgres -d car_rental`
+  (снаружи — порт 5433, пользователь/пароль postgres/postgres)
+* Примеры INSERT/UPDATE/DELETE/SELECT:
+  `docker exec -i car_rental_db psql -U postgres -d car_rental < db/04_crud_examples.sql`
+
+При первом запуске PostgreSQL сам выполняет `db/02_schema.sql` и `db/03_data.sql`.
+Сервер при старте (`scripts/start.py`) ждёт базу и, если таблиц нет, загружает их сам —
+так же он разворачивает базу в облаке.
+
+Образ на Docker Hub: `bkoktys/car-rental-api:1.0`
+
+```bash
+docker login
+docker push bkoktys/car-rental-api:1.0
+```
+
+Деплой на Render: Web Service из образа `docker.io/bkoktys/car-rental-api:1.0`,
+переменные окружения `DATABASE_URL` (Internal Database URL базы Render Postgres) и `APP_NOW`.

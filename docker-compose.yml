@@ -1,0 +1,48 @@
+# ЛР5: сервер и база данных в Docker одной командой
+#   docker compose up -d --build   — собрать и запустить
+#   docker compose ps              — состояние контейнеров
+#   docker compose logs api        — журнал сервера
+#   docker compose down            — остановить (данные остаются в томе pgdata)
+#   docker compose down -v         — остановить и удалить данные
+
+services:
+  db:
+    image: postgres:16
+    container_name: car_rental_db
+    environment:
+      POSTGRES_DB: car_rental
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      TZ: Europe/Minsk
+      PGTZ: Europe/Minsk
+    ports:
+      - "5433:5432"   # 5432 на компьютере занят обычной PostgreSQL, поэтому снаружи 5433
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # При первом запуске postgres сам выполнит эти скрипты: схема, таблицы, учебные данные
+      - ./db/02_schema.sql:/docker-entrypoint-initdb.d/02_schema.sql:ro
+      - ./db/03_data.sql:/docker-entrypoint-initdb.d/03_data.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d car_rental"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    image: bkoktys/car-rental-api:1.0
+    container_name: car_rental_api
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/car_rental
+      APP_NOW: "2026-11-17T12:00:00+03:00"
+      RATE_LIMIT_REQUESTS: "60"
+      RATE_LIMIT_WINDOW: "60"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:

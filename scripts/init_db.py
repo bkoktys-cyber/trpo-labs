@@ -4,6 +4,9 @@
 
     python scripts/init_db.py            # создать БД (если её нет), схему, таблицы и данные
     python scripts/init_db.py --recreate # удалить БД car_rental и развернуть заново
+    python scripts/init_db.py --no-create-db --if-empty
+                                         # для Docker и облака: база уже создана платформой,
+                                         # таблицы и данные загружаются, только если их ещё нет
 
 Скрипт по очереди выполняет файлы db/01_create_database.sql, db/02_schema.sql, db/03_data.sql.
 """
@@ -30,7 +33,15 @@ def read_sql(name: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Развёртывание БД car_rental")
     parser.add_argument("--recreate", action="store_true", help="удалить базу и создать заново")
+    parser.add_argument("--no-create-db", action="store_true",
+                        help="не создавать базу (она уже есть: контейнер postgres или облачная платформа)")
+    parser.add_argument("--if-empty", action="store_true",
+                        help="загружать схему и данные, только если таблиц ещё нет")
     args = parser.parse_args()
+
+    if args.no_create_db or args.if_empty:
+        deploy_existing(args.if_empty)
+        return
 
     params = conninfo_to_dict(DATABASE_URL)
     db_name = params.get("dbname", "car_rental")
@@ -59,6 +70,19 @@ def main() -> None:
             "(SELECT count(*) FROM rental.rentals) AS rentals"
         ).fetchone()
         print(f"Готово: учётных записей {counts[0]}, автомобилей {counts[1]}, аренд {counts[2]}")
+
+
+def deploy_existing(if_empty: bool) -> None:
+    """Развёртывание в уже существующую базу (docker compose, Render и т. п.)."""
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        ready = conn.execute("SELECT to_regclass('rental.accounts') IS NOT NULL").fetchone()[0]
+        if ready and if_empty:
+            print("Таблицы rental уже есть — загрузка схемы и данных пропущена")
+            return
+        conn.execute(read_sql("02_schema.sql"))
+        print("Схема rental и таблицы созданы")
+        conn.execute(read_sql("03_data.sql"))
+        print("Учебные данные загружены")
 
 
 if __name__ == "__main__":
