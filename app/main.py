@@ -1,95 +1,77 @@
+"""Точка входа сервера: uvicorn app.main:app --reload
+
+ЛР3 — POST /api/v1/palindrome (вариант 28).
+ЛР4 — REST API «Прокат автомобилей» по ТЗ Кажан Н.М. (28 методов, PostgreSQL).
+"""
+
 import logging
 
-from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
 
-from app.palindrome import PalindromeInputError, check_palindrome
+from app.errors import install_error_handlers
+from app.middleware import AccessControlMiddleware, RateLimitMiddleware
+from app.routers import auth, cars, dictionaries, palindrome, rentals, staff
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-log = logging.getLogger("lab3")
 
-app = FastAPI(
-    title="ТРПО: лабораторная работа №3",
-    version="1.0.0",
-    description="Вариант 28 — проверка строки на палиндром.",
-)
+DESCRIPTION = """
+REST API информационной системы **«Прокат автомобилей»** (ТЗ: Кажан Н.М., реализация: Коктыш Б.А.).
 
+**Идентификация.** После входа (`POST /api/v1/auth/login`) клиент передаёт полученный `id` в заголовке
+`X-User-Id`. Без заголовка запрос считается запросом гостя.
 
-# ---------- единый формат ошибок ----------
+**Middleware.**
+* `AccessControlMiddleware` — проверка учётной записи и роли по таблице «метод + маршрут → роли»:
+  401 `UNAUTHORIZED`, 403 `ACCOUNT_BLOCKED`, 403 `FORBIDDEN`, 403 `ALREADY_AUTHENTICATED`.
+* `RateLimitMiddleware` — не больше N запросов за окно (по умолчанию 60 за 60 с) на клиента:
+  429 `TOO_MANY_REQUESTS` с заголовком `Retry-After`.
 
-def error_response(status: int, code: str, message: str, details: list | None = None) -> JSONResponse:
-    return JSONResponse(
-        status_code=status,
-        content={"error": {"code": code, "message": message, "details": details or []}},
-    )
+**Формат.** JSON, UTF-8. Время — ISO 8601 со смещением (+03:00), даты — ГГГГ-ММ-ДД, суммы — BYN.
+Успех: `{"data": ...}`. Ошибка: `{"error": {"code", "message", "details": [{"field", "message"}]}}`.
 
+**Учётная запись администратора:** `admin@rental.example` / `User12345!`.
+"""
 
-@app.exception_handler(RequestValidationError)
-async def validation_handler(request: Request, exc: RequestValidationError):
-    details = []
-    for err in exc.errors():
-        loc = [str(p) for p in err.get("loc", ()) if p != "body"]
-        details.append({"field": ".".join(loc) or "body", "message": err.get("msg", "")})
-    log.info("VALIDATION_ERROR %s %s", request.url.path, details)
-    return error_response(400, "VALIDATION_ERROR", "Переданные данные не прошли проверку", details)
+TAGS = [
+    {"name": "Auth flow и учётная запись", "description": "Регистрация, подтверждение email, вход, восстановление пароля, профиль, удостоверение."},
+    {"name": "Справочники", "description": "Статусы, марки, модели, КПП, топливо."},
+    {"name": "Автомобили", "description": "Каталог, карточка, создание, редактирование, архивация."},
+    {"name": "Аренды", "description": "Заявки на аренду, расчёт стоимости, смена статусов."},
+    {"name": "Клиенты и операторы", "description": "Данные клиента для сотрудников, учётные записи операторов."},
+    {"name": "ЛР3: вариант 28", "description": "Проверка строки на палиндром из лабораторной работы №3."},
+]
 
+app = FastAPI(title="Прокат автомобилей — REST API", version="1.0.0", description=DESCRIPTION, openapi_tags=TAGS)
 
-@app.exception_handler(StarletteHTTPException)
-async def http_handler(request: Request, exc: StarletteHTTPException):
-    codes = {404: ("NOT_FOUND", "Ресурс не найден"), 405: ("METHOD_NOT_ALLOWED", "Метод не поддерживается")}
-    code, message = codes.get(exc.status_code, ("HTTP_ERROR", str(exc.detail)))
-    return error_response(exc.status_code, code, message)
+install_error_handlers(app)
 
+# Порядок важен: последним добавляется внешний слой. Сначала срабатывает 429, затем проверка прав.
+app.add_middleware(AccessControlMiddleware)
+app.add_middleware(RateLimitMiddleware)
 
-@app.exception_handler(Exception)
-async def internal_handler(request: Request, exc: Exception):
-    log.exception("INTERNAL_ERROR")
-    return error_response(500, "INTERNAL_ERROR", "Внутренняя ошибка сервера")
-
-
-# ---------- вариант 28 ----------
-
-class PalindromeRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    text: str
+for module in (auth, dictionaries, cars, rentals, staff, palindrome):
+    app.include_router(module.router)
 
 
-class PalindromeData(BaseModel):
-    text: str
-    normalized: str
-    isPalindrome: bool
-    message: str
+def custom_openapi() -> dict:
+    """OpenAPI без стандартного ответа 422: ошибки валидации у нас — 400 VALIDATION_ERROR."""
+    if app.openapi_schema:
+        return app.openapi_schema
+    schema = get_openapi(title=app.title, version=app.version, description=app.description,
+                         routes=app.routes, tags=TAGS)
+    for path_item in schema.get("paths", {}).values():
+        for operation in path_item.values():
+            responses = operation.get("responses", {})
+            responses.pop("422", None)
+            for resp in responses.values():
+                if resp.get("description") == "Successful Response":
+                    resp["description"] = "Успешный ответ"
+    comps = schema.get("components", {}).get("schemas", {})
+    comps.pop("HTTPValidationError", None)
+    comps.pop("ValidationError", None)
+    app.openapi_schema = schema
+    return schema
 
 
-class PalindromeResponse(BaseModel):
-    data: PalindromeData
-
-
-@app.post(
-    "/api/v1/palindrome",
-    response_model=PalindromeResponse,
-    summary="Проверка строки на палиндром",
-    tags=["Вариант 28"],
-)
-def palindrome(body: PalindromeRequest):
-    try:
-        result = check_palindrome(body.text)
-    except PalindromeInputError as e:
-        log.info("VALIDATION_ERROR text=%r: %s", body.text, e)
-        return error_response(400, "VALIDATION_ERROR", "Переданные данные не прошли проверку",
-                              [{"field": "text", "message": str(e)}])
-
-    # вывод результата на экран сервера
-    print(f"[palindrome] «{result.text}» — {result.message}", flush=True)
-
-    return {
-        "data": {
-            "text": result.text,
-            "normalized": result.normalized,
-            "isPalindrome": result.is_palindrome,
-            "message": result.message,
-        }
-    }
+app.openapi = custom_openapi

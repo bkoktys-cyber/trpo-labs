@@ -1,0 +1,4957 @@
+openapi: 3.1.0
+info:
+  title: Прокат автомобилей — REST API
+  description: "\nREST API информационной системы **«Прокат автомобилей»** (ТЗ: Кажан Н.М., реализация: Коктыш Б.А.).\n\n\
+    **Идентификация.** После входа (`POST /api/v1/auth/login`) клиент передаёт полученный `id` в заголовке\n`X-User-Id`. Без\
+    \ заголовка запрос считается запросом гостя.\n\n**Middleware.**\n* `AccessControlMiddleware` — проверка учётной записи\
+    \ и роли по таблице «метод + маршрут → роли»:\n  401 `UNAUTHORIZED`, 403 `ACCOUNT_BLOCKED`, 403 `FORBIDDEN`, 403 `ALREADY_AUTHENTICATED`.\n\
+    * `RateLimitMiddleware` — не больше N запросов за окно (по умолчанию 60 за 60 с) на клиента:\n  429 `TOO_MANY_REQUESTS`\
+    \ с заголовком `Retry-After`.\n\n**Формат.** JSON, UTF-8. Время — ISO 8601 со смещением (+03:00), даты — ГГГГ-ММ-ДД, суммы\
+    \ — BYN.\nУспех: `{\"data\": ...}`. Ошибка: `{\"error\": {\"code\", \"message\", \"details\": [{\"field\", \"message\"\
+    }]}}`.\n\n**Учётная запись администратора:** `admin@rental.example` / `User12345!`.\n"
+  version: 1.0.0
+paths:
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Auth flow и учётная запись
+      summary: 1. Регистрация
+      description: 'Создаёт учётную запись USER с неподтверждённым email. Учётная запись и переданное удостоверение записываются
+        в одной транзакции. Доступ: только гость.'
+      operationId: register_api_v1_auth_register_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        '201':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_RegisterData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+        '403':
+          description: ALREADY_AUTHENTICATED — Публичный Auth endpoint вызван из уже авторизованной сессии.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ALREADY_AUTHENTICATED:
+                  summary: ALREADY_AUTHENTICATED
+                  value:
+                    error:
+                      code: ALREADY_AUTHENTICATED
+                      message: Публичный Auth endpoint вызван из уже авторизованной сессии.
+                      details: []
+        '409':
+          description: EMAIL_ALREADY_EXISTS — Email уже зарегистрирован; LICENSE_NUMBER_EXISTS — Номер удостоверения принадлежит
+            другой учётной записи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                EMAIL_ALREADY_EXISTS:
+                  summary: EMAIL_ALREADY_EXISTS
+                  value:
+                    error:
+                      code: EMAIL_ALREADY_EXISTS
+                      message: Email уже зарегистрирован.
+                      details: []
+                LICENSE_NUMBER_EXISTS:
+                  summary: LICENSE_NUMBER_EXISTS
+                  value:
+                    error:
+                      code: LICENSE_NUMBER_EXISTS
+                      message: Номер удостоверения принадлежит другой учётной записи.
+                      details: []
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+  /api/v1/auth/confirm-email:
+    post:
+      tags:
+      - Auth flow и учётная запись
+      summary: 2. Подтверждение email
+      description: 'Устанавливает email_confirmed для записи с указанным адресом. В учебном сценарии клиент повторно отправляет
+        адрес регистрации, письма и кода нет. Доступ: только гость.'
+      operationId: confirm_email_api_v1_auth_confirm_email_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+        required: true
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_EmailConfirmedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+        '403':
+          description: ALREADY_AUTHENTICATED — Публичный Auth endpoint вызван из уже авторизованной сессии.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ALREADY_AUTHENTICATED:
+                  summary: ALREADY_AUTHENTICATED
+                  value:
+                    error:
+                      code: ALREADY_AUTHENTICATED
+                      message: Публичный Auth endpoint вызван из уже авторизованной сессии.
+                      details: []
+        '404':
+          description: ACCOUNT_NOT_FOUND — Учётная запись или Оператор не найдены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  summary: ACCOUNT_NOT_FOUND
+                  value:
+                    error:
+                      code: ACCOUNT_NOT_FOUND
+                      message: Учётная запись или Оператор не найдены.
+                      details: []
+        '409':
+          description: EMAIL_ALREADY_CONFIRMED — Email ранее подтверждён.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                EMAIL_ALREADY_CONFIRMED:
+                  summary: EMAIL_ALREADY_CONFIRMED
+                  value:
+                    error:
+                      code: EMAIL_ALREADY_CONFIRMED
+                      message: Email ранее подтверждён.
+                      details: []
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Auth flow и учётная запись
+      summary: 3. Авторизация
+      description: 'Проверяет пароль, подтверждение email и блокировку. При успехе устанавливает is_logged_in. Полученный
+        id передаётся дальше в заголовке X-User-Id. Доступ: только гость.'
+      operationId: login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_LoginData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+        '401':
+          description: INVALID_CREDENTIALS — Email или пароль неверны.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_CREDENTIALS:
+                  summary: INVALID_CREDENTIALS
+                  value:
+                    error:
+                      code: INVALID_CREDENTIALS
+                      message: Email или пароль неверны.
+                      details: []
+        '403':
+          description: EMAIL_NOT_CONFIRMED — Попытка входа или восстановления пароля до подтверждения email; ACCOUNT_BLOCKED
+            — Учётная запись заблокирована; ALREADY_AUTHENTICATED — Публичный Auth endpoint вызван из уже авторизованной сессии.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                EMAIL_NOT_CONFIRMED:
+                  summary: EMAIL_NOT_CONFIRMED
+                  value:
+                    error:
+                      code: EMAIL_NOT_CONFIRMED
+                      message: Попытка входа или восстановления пароля до подтверждения email.
+                      details: []
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                ALREADY_AUTHENTICATED:
+                  summary: ALREADY_AUTHENTICATED
+                  value:
+                    error:
+                      code: ALREADY_AUTHENTICATED
+                      message: Публичный Auth endpoint вызван из уже авторизованной сессии.
+                      details: []
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+  /api/v1/auth/password-reset:
+    post:
+      tags:
+      - Auth flow и учётная запись
+      summary: 4. Восстановление пароля
+      description: 'Заменяет хэш пароля учётной записи с подтверждённым email и снимает флаг входа. Упрощённый сценарий из
+        методических указаний. Доступ: только гость.'
+      operationId: password_reset_api_v1_auth_password_reset_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+        required: true
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_PasswordChangedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+        '403':
+          description: EMAIL_NOT_CONFIRMED — Попытка входа или восстановления пароля до подтверждения email; ALREADY_AUTHENTICATED
+            — Публичный Auth endpoint вызван из уже авторизованной сессии.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                EMAIL_NOT_CONFIRMED:
+                  summary: EMAIL_NOT_CONFIRMED
+                  value:
+                    error:
+                      code: EMAIL_NOT_CONFIRMED
+                      message: Попытка входа или восстановления пароля до подтверждения email.
+                      details: []
+                ALREADY_AUTHENTICATED:
+                  summary: ALREADY_AUTHENTICATED
+                  value:
+                    error:
+                      code: ALREADY_AUTHENTICATED
+                      message: Публичный Auth endpoint вызван из уже авторизованной сессии.
+                      details: []
+        '404':
+          description: ACCOUNT_NOT_FOUND — Учётная запись или Оператор не найдены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  summary: ACCOUNT_NOT_FOUND
+                  value:
+                    error:
+                      code: ACCOUNT_NOT_FOUND
+                      message: Учётная запись или Оператор не найдены.
+                      details: []
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Auth flow и учётная запись
+      summary: 5. Выход из учётной записи
+      description: 'Снимает флаг is_logged_in у текущей учётной записи. Тело запроса отсутствует. Доступ: USER, OPERATOR,
+        ADMIN.'
+      operationId: logout_api_v1_auth_logout_post
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_LoggedOutData_'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/account:
+    get:
+      tags:
+      - Auth flow и учётная запись
+      summary: 6. Данные своей учётной записи
+      description: 'Возвращает профиль текущего владельца без пароля и хэша. Три поля удостоверения равны null, если у записи
+        нет удостоверения. Доступ: USER, OPERATOR, ADMIN.'
+      operationId: get_account_api_v1_account_get
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_AccountData_'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/account/driver-license:
+    put:
+      tags:
+      - Auth flow и учётная запись
+      summary: 28. Сохранение своего удостоверения
+      description: 'Создаёт или заменяет единственную запись driver_licenses текущего пользователя. Повторная отправка тех
+        же значений даёт тот же результат. Доступ: только USER.'
+      operationId: put_driver_license_api_v1_account_driver_license_put
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverLicenseRequest'
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_DriverLicenseData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: LICENSE_NUMBER_EXISTS — Номер удостоверения принадлежит другой учётной записи.
+          content:
+            application/json:
+              examples:
+                LICENSE_NUMBER_EXISTS:
+                  summary: LICENSE_NUMBER_EXISTS
+                  value:
+                    error:
+                      code: LICENSE_NUMBER_EXISTS
+                      message: Номер удостоверения принадлежит другой учётной записи.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/car-statuses:
+    get:
+      tags:
+      - Справочники
+      summary: 7. Статусы автомобилей
+      description: 'Полный перечень состояний автомобиля для подписей и фильтра каталога. Состояние вычисляется: MAINTENANCE
+        — на обслуживании, RENTED — есть ACTIVE аренда, иначе AVAILABLE. Доступ: гость и все роли, X-User-Id необязателен.'
+      operationId: car_statuses_api_v1_car_statuses_get
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+          title: X-User-Id
+        description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_list_CodeTitle__'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/car-brands:
+    get:
+      tags:
+      - Справочники
+      summary: 23. Марки автомобилей
+      description: 'Марки из car_brands, по возрастанию id. Выбранный id передаётся как brandId. Доступ: гость и все роли.'
+      operationId: car_brands_api_v1_car_brands_get
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+          title: X-User-Id
+        description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_list_BrandData__'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/car-brands/{brandId}/models:
+    get:
+      tags:
+      - Справочники
+      summary: 24. Модели выбранной марки
+      description: 'Модели по car_models.brand_id. Для существующей марки без моделей — пустой массив. Доступ: гость и все
+        роли.'
+      operationId: car_models_api_v1_car_brands__brandId__models_get
+      parameters:
+      - name: brandId
+        in: path
+        required: true
+        schema:
+          type: integer
+          exclusiveMinimum: 0
+          description: Положительный идентификатор марки.
+          title: Brandid
+        description: Положительный идентификатор марки.
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+          title: X-User-Id
+        description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_list_ModelData__'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: BRAND_NOT_FOUND — Марка с указанным идентификатором отсутствует.
+          content:
+            application/json:
+              examples:
+                BRAND_NOT_FOUND:
+                  summary: BRAND_NOT_FOUND
+                  value:
+                    error:
+                      code: BRAND_NOT_FOUND
+                      message: Марка с указанным идентификатором отсутствует.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/transmission-types:
+    get:
+      tags:
+      - Справочники
+      summary: 25. Типы трансмиссий
+      description: 'Коды коробок передач из transmission_types. Доступ: гость и все роли.'
+      operationId: transmission_types_api_v1_transmission_types_get
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+          title: X-User-Id
+        description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_list_CodeTitle__'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/fuel-types:
+    get:
+      tags:
+      - Справочники
+      summary: 26. Виды топлива
+      description: 'Коды из fuel_types. Доступ: гость и все роли.'
+      operationId: fuel_types_api_v1_fuel_types_get
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+          title: X-User-Id
+        description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_list_CodeTitle__'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/rental-statuses:
+    get:
+      tags:
+      - Справочники
+      summary: 27. Статусы аренд
+      description: 'Статусы из rental_statuses в порядке жизненного цикла. Доступ: USER, OPERATOR, ADMIN.'
+      operationId: rental_statuses_api_v1_rental_statuses_get
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_list_CodeTitle__'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/cars:
+    get:
+      tags:
+      - Автомобили
+      summary: 8. Список автомобилей
+      description: 'Каталог с фильтрами (условие «И») и страницами, порядок — по id. Гость и USER видят только доступные машины
+        (сейчас или на период startAt–endAt), сотрудники — весь неархивированный парк. available относится к периоду, status
+        — к текущему состоянию. Доступ: гость и все роли.'
+      operationId: list_cars_api_v1_cars_get
+      parameters:
+      - name: brandId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0
+          - type: 'null'
+          description: Положительный идентификатор марки.
+          title: Brandid
+        description: Положительный идентификатор марки.
+      - name: modelId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0
+          - type: 'null'
+          description: Положительный идентификатор модели.
+          title: Modelid
+        description: Положительный идентификатор модели.
+      - name: transmission
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Код из transmission_types.
+          title: Transmission
+        description: Код из transmission_types.
+      - name: fuelType
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Код из fuel_types.
+          title: Fueltype
+        description: Код из fuel_types.
+      - name: minSeats
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 9
+            minimum: 2
+          - type: 'null'
+          description: Минимальное число мест от 2 до 9.
+          title: Minseats
+        description: Минимальное число мест от 2 до 9.
+      - name: minDailyRate
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          description: Нижняя граница тарифа, BYN, включительно.
+          title: Mindailyrate
+        description: Нижняя граница тарифа, BYN, включительно.
+      - name: maxDailyRate
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          description: Верхняя граница тарифа, BYN, включительно.
+          title: Maxdailyrate
+        description: Верхняя граница тарифа, BYN, включительно.
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - AVAILABLE
+            - RENTED
+            - MAINTENANCE
+            type: string
+          - type: 'null'
+          description: Текущее состояние.
+          title: Status
+        description: Текущее состояние.
+      - name: startAt
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          description: Начало периода с часовым поясом (передаётся вместе с endAt).
+          title: Startat
+        description: Начало периода с часовым поясом (передаётся вместе с endAt).
+      - name: endAt
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          description: Конец периода с часовым поясом (передаётся вместе с startAt).
+          title: Endat
+        description: Конец периода с часовым поясом (передаётся вместе с startAt).
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          description: Номер страницы от 1.
+          default: 1
+          title: Page
+        description: Номер страницы от 1.
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Размер страницы от 1 до 100.
+          default: 20
+          title: Pagesize
+        description: Размер страницы от 1 до 100.
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+          title: X-User-Id
+        description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_Page_CarListItem__'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+      - Автомобили
+      summary: 10. Создание автомобиля
+      description: 'Добавляет машину по идентификатору модели и кодам справочников; марка определяется моделью. Без status
+        машина получает AVAILABLE. Доступ: OPERATOR и ADMIN.'
+      operationId: create_car_api_v1_cars_post
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarCreateRequest'
+      responses:
+        '201':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_CarCreatedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: REGISTRATION_NUMBER_EXISTS — Автомобиль с таким регистрационным номером уже существует.
+          content:
+            application/json:
+              examples:
+                REGISTRATION_NUMBER_EXISTS:
+                  summary: REGISTRATION_NUMBER_EXISTS
+                  value:
+                    error:
+                      code: REGISTRATION_NUMBER_EXISTS
+                      message: Автомобиль с таким регистрационным номером уже существует.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/cars/{carId}:
+    get:
+      tags:
+      - Автомобили
+      summary: 9. Карточка автомобиля
+      description: 'Характеристики и доступность (сейчас или на период startAt–endAt). Сотрудники дополнительно получают isArchived;
+        архивную карточку может открыть только сотрудник. Доступ: гость и все роли.'
+      operationId: get_car_api_v1_cars__carId__get
+      parameters:
+      - name: carId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор автомобиля.
+          title: Carid
+        description: Идентификатор автомобиля.
+      - name: startAt
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          description: Начало периода с часовым поясом.
+          title: Startat
+        description: Начало периода с часовым поясом.
+      - name: endAt
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          description: Конец периода с часовым поясом.
+          title: Endat
+        description: Конец периода с часовым поясом.
+      - name: X-User-Id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+          title: X-User-Id
+        description: Необязателен. Если передан — учётная запись должна существовать и быть вошедшей.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_CarCard_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: CAR_NOT_FOUND — Автомобиль отсутствует или архивная карточка скрыта от клиента.
+          content:
+            application/json:
+              examples:
+                CAR_NOT_FOUND:
+                  summary: CAR_NOT_FOUND
+                  value:
+                    error:
+                      code: CAR_NOT_FOUND
+                      message: Автомобиль отсутствует или архивная карточка скрыта от клиента.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags:
+      - Автомобили
+      summary: 11. Редактирование автомобиля
+      description: 'Меняет переданные поля. Машину с открытой арендой CONFIRMED или ACTIVE нельзя перевести на обслуживание;
+        RENTED вычисляется при выдаче и вручную не задаётся. Архивную машину изменить нельзя. Доступ: OPERATOR и ADMIN.'
+      operationId: patch_car_api_v1_cars__carId__patch
+      parameters:
+      - name: carId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор автомобиля.
+          title: Carid
+        description: Идентификатор автомобиля.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarPatchRequest'
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_UpdatedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: CAR_NOT_FOUND — Автомобиль отсутствует или архивная карточка скрыта от клиента.
+          content:
+            application/json:
+              examples:
+                CAR_NOT_FOUND:
+                  summary: CAR_NOT_FOUND
+                  value:
+                    error:
+                      code: CAR_NOT_FOUND
+                      message: Автомобиль отсутствует или архивная карточка скрыта от клиента.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: REGISTRATION_NUMBER_EXISTS — Автомобиль с таким регистрационным номером уже существует; CAR_NOT_AVAILABLE
+            — Автомобиль в архиве, на обслуживании или занят.
+          content:
+            application/json:
+              examples:
+                REGISTRATION_NUMBER_EXISTS:
+                  summary: REGISTRATION_NUMBER_EXISTS
+                  value:
+                    error:
+                      code: REGISTRATION_NUMBER_EXISTS
+                      message: Автомобиль с таким регистрационным номером уже существует.
+                      details: []
+                CAR_NOT_AVAILABLE:
+                  summary: CAR_NOT_AVAILABLE
+                  value:
+                    error:
+                      code: CAR_NOT_AVAILABLE
+                      message: Автомобиль в архиве, на обслуживании или занят.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+      - Автомобили
+      summary: 12. Архивация автомобиля
+      description: 'Логическое удаление: is_archived = true. Открытая заявка PENDING, CONFIRMED или ACTIVE препятствует архивации,
+        история завершённых аренд сохраняется. Доступ: только ADMIN.'
+      operationId: archive_car_api_v1_cars__carId__delete
+      parameters:
+      - name: carId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор автомобиля.
+          title: Carid
+        description: Идентификатор автомобиля.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_ArchivedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: CAR_NOT_FOUND — Автомобиль отсутствует или архивная карточка скрыта от клиента.
+          content:
+            application/json:
+              examples:
+                CAR_NOT_FOUND:
+                  summary: CAR_NOT_FOUND
+                  value:
+                    error:
+                      code: CAR_NOT_FOUND
+                      message: Автомобиль отсутствует или архивная карточка скрыта от клиента.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: CAR_HAS_RENTALS — Автомобиль нельзя архивировать из-за открытой заявки или аренды.
+          content:
+            application/json:
+              examples:
+                CAR_HAS_RENTALS:
+                  summary: CAR_HAS_RENTALS
+                  value:
+                    error:
+                      code: CAR_HAS_RENTALS
+                      message: Автомобиль нельзя архивировать из-за открытой заявки или аренды.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/rentals:
+    get:
+      tags:
+      - Аренды
+      summary: 13. Список аренд
+      description: 'USER получает только свои аренды, сотрудники — все. Порядок — по created_at по убыванию, затем по id.
+        Доступ: USER, OPERATOR, ADMIN.'
+      operationId: list_rentals_api_v1_rentals_get
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Код из rental_statuses.
+          title: Status
+        description: Код из rental_statuses.
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          description: Номер страницы от 1.
+          default: 1
+          title: Page
+        description: Номер страницы от 1.
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Размер страницы от 1 до 100.
+          default: 20
+          title: Pagesize
+        description: Размер страницы от 1 до 100.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_Page_RentalListItem__'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+      - Аренды
+      summary: 15. Создание заявки на аренду
+      description: 'Принимает автомобиль и период. Сервер берёт account_id из проверенной учётной записи, проверяет удостоверение
+        (есть и действует на весь период), обслуживание и пересечения с CONFIRMED/ACTIVE арендами. Начало — не в прошлом,
+        конец строго позже начала, максимум 365 суток. rentalDays = ceil(секунды / 86400), totalPrice = rentalDays × тариф;
+        тариф копируется в заявку. Заявка создаётся в статусе PENDING. Доступ: только USER.'
+      operationId: create_rental_api_v1_rentals_post
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RentalCreateRequest'
+      responses:
+        '201':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_RentalCreatedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: CAR_NOT_FOUND — Автомобиль отсутствует или архивная карточка скрыта от клиента.
+          content:
+            application/json:
+              examples:
+                CAR_NOT_FOUND:
+                  summary: CAR_NOT_FOUND
+                  value:
+                    error:
+                      code: CAR_NOT_FOUND
+                      message: Автомобиль отсутствует или архивная карточка скрыта от клиента.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: CAR_NOT_AVAILABLE — Автомобиль в архиве, на обслуживании или занят; LICENSE_REQUIRED — У клиента отсутствует
+            водительское удостоверение; LICENSE_NOT_VALID — Срок действия удостоверения не покрывает период аренды; RENTAL_PERIOD_CONFLICT
+            — Период пересекается с другой CONFIRMED или ACTIVE арендой.
+          content:
+            application/json:
+              examples:
+                CAR_NOT_AVAILABLE:
+                  summary: CAR_NOT_AVAILABLE
+                  value:
+                    error:
+                      code: CAR_NOT_AVAILABLE
+                      message: Автомобиль в архиве, на обслуживании или занят.
+                      details: []
+                LICENSE_REQUIRED:
+                  summary: LICENSE_REQUIRED
+                  value:
+                    error:
+                      code: LICENSE_REQUIRED
+                      message: У клиента отсутствует водительское удостоверение.
+                      details: []
+                LICENSE_NOT_VALID:
+                  summary: LICENSE_NOT_VALID
+                  value:
+                    error:
+                      code: LICENSE_NOT_VALID
+                      message: Срок действия удостоверения не покрывает период аренды.
+                      details: []
+                RENTAL_PERIOD_CONFLICT:
+                  summary: RENTAL_PERIOD_CONFLICT
+                  value:
+                    error:
+                      code: RENTAL_PERIOD_CONFLICT
+                      message: Период пересекается с другой CONFIRMED или ACTIVE арендой.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/rentals/{rentalId}:
+    get:
+      tags:
+      - Аренды
+      summary: 14. Карточка аренды
+      description: 'USER может открыть только свою аренду, сотрудник — любую. Номер удостоверения берётся из текущего профиля
+        клиента, тариф — из снимка в аренде. Доступ: USER, OPERATOR, ADMIN.'
+      operationId: get_rental_api_v1_rentals__rentalId__get
+      parameters:
+      - name: rentalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор аренды.
+          title: Rentalid
+        description: Идентификатор аренды.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_RentalCard_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: FORBIDDEN — Роль запрещена для операции или нет доступа к объекту; ACCOUNT_BLOCKED — Учётная запись
+            заблокирована.
+          content:
+            application/json:
+              examples:
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: RENTAL_NOT_FOUND — Заявка на аренду не найдена.
+          content:
+            application/json:
+              examples:
+                RENTAL_NOT_FOUND:
+                  summary: RENTAL_NOT_FOUND
+                  value:
+                    error:
+                      code: RENTAL_NOT_FOUND
+                      message: Заявка на аренду не найдена.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/rentals/{rentalId}/cancel:
+    post:
+      tags:
+      - Аренды
+      summary: 16. Отмена собственной заявки
+      description: 'Проверяет владельца и переводит его заявку из PENDING в CANCELLED. Тело запроса отсутствует. Доступ: только
+        USER.'
+      operationId: cancel_rental_api_v1_rentals__rentalId__cancel_post
+      parameters:
+      - name: rentalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор аренды.
+          title: Rentalid
+        description: Идентификатор аренды.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_RentalStatusData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: RENTAL_NOT_FOUND — Заявка на аренду не найдена.
+          content:
+            application/json:
+              examples:
+                RENTAL_NOT_FOUND:
+                  summary: RENTAL_NOT_FOUND
+                  value:
+                    error:
+                      code: RENTAL_NOT_FOUND
+                      message: Заявка на аренду не найдена.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: RENTAL_STATUS_CONFLICT — Недопустимый переход между статусами аренды.
+          content:
+            application/json:
+              examples:
+                RENTAL_STATUS_CONFLICT:
+                  summary: RENTAL_STATUS_CONFLICT
+                  value:
+                    error:
+                      code: RENTAL_STATUS_CONFLICT
+                      message: Недопустимый переход между статусами аренды.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/rentals/{rentalId}/status:
+    patch:
+      tags:
+      - Аренды
+      summary: 17. Изменение статуса аренды
+      description: 'Переходы: PENDING→CONFIRMED, PENDING→CANCELLED, CONFIRMED→ACTIVE (выдача), CONFIRMED→CANCELLED, ACTIVE→COMPLETED
+        (возврат). Перед подтверждением и выдачей проверяются автомобиль, период и удостоверение; выдача возможна только в
+        пределах согласованного периода и если машина не выдана по другой аренде. Доступ: OPERATOR и ADMIN.'
+      operationId: change_status_api_v1_rentals__rentalId__status_patch
+      parameters:
+      - name: rentalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор аренды.
+          title: Rentalid
+        description: Идентификатор аренды.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RentalStatusRequest'
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_RentalStatusChangedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: RENTAL_NOT_FOUND — Заявка на аренду не найдена.
+          content:
+            application/json:
+              examples:
+                RENTAL_NOT_FOUND:
+                  summary: RENTAL_NOT_FOUND
+                  value:
+                    error:
+                      code: RENTAL_NOT_FOUND
+                      message: Заявка на аренду не найдена.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: RENTAL_STATUS_CONFLICT — Недопустимый переход между статусами аренды; RENTAL_PERIOD_CONFLICT — Период
+            пересекается с другой CONFIRMED или ACTIVE арендой; CAR_NOT_AVAILABLE — Автомобиль в архиве, на обслуживании или
+            занят; LICENSE_REQUIRED — У клиента отсутствует водительское удостоверение; LICENSE_NOT_VALID — Срок действия
+            удостоверения не покрывает период аренды.
+          content:
+            application/json:
+              examples:
+                RENTAL_STATUS_CONFLICT:
+                  summary: RENTAL_STATUS_CONFLICT
+                  value:
+                    error:
+                      code: RENTAL_STATUS_CONFLICT
+                      message: Недопустимый переход между статусами аренды.
+                      details: []
+                RENTAL_PERIOD_CONFLICT:
+                  summary: RENTAL_PERIOD_CONFLICT
+                  value:
+                    error:
+                      code: RENTAL_PERIOD_CONFLICT
+                      message: Период пересекается с другой CONFIRMED или ACTIVE арендой.
+                      details: []
+                CAR_NOT_AVAILABLE:
+                  summary: CAR_NOT_AVAILABLE
+                  value:
+                    error:
+                      code: CAR_NOT_AVAILABLE
+                      message: Автомобиль в архиве, на обслуживании или занят.
+                      details: []
+                LICENSE_REQUIRED:
+                  summary: LICENSE_REQUIRED
+                  value:
+                    error:
+                      code: LICENSE_REQUIRED
+                      message: У клиента отсутствует водительское удостоверение.
+                      details: []
+                LICENSE_NOT_VALID:
+                  summary: LICENSE_NOT_VALID
+                  value:
+                    error:
+                      code: LICENSE_NOT_VALID
+                      message: Срок действия удостоверения не покрывает период аренды.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/accounts/{accountId}/contact:
+    patch:
+      tags:
+      - Клиенты и операторы
+      summary: 18. Изменение профиля клиента сотрудником
+      description: 'Корректирует ФИО, телефон и водительское удостоверение учётной записи USER. Три поля удостоверения передаются
+        вместе, пропуск всего блока разрешён. Профиль и удостоверение сохраняются в одной транзакции. Доступ: OPERATOR и ADMIN.'
+      operationId: patch_contact_api_v1_accounts__accountId__contact_patch
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор учётной записи клиента.
+          title: Accountid
+        description: Идентификатор учётной записи клиента.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactPatchRequest'
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_ContactData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: ACCOUNT_NOT_FOUND — Учётная запись или Оператор не найдены.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  summary: ACCOUNT_NOT_FOUND
+                  value:
+                    error:
+                      code: ACCOUNT_NOT_FOUND
+                      message: Учётная запись или Оператор не найдены.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: LICENSE_NUMBER_EXISTS — Номер удостоверения принадлежит другой учётной записи.
+          content:
+            application/json:
+              examples:
+                LICENSE_NUMBER_EXISTS:
+                  summary: LICENSE_NUMBER_EXISTS
+                  value:
+                    error:
+                      code: LICENSE_NUMBER_EXISTS
+                      message: Номер удостоверения принадлежит другой учётной записи.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/admin/operators:
+    get:
+      tags:
+      - Клиенты и операторы
+      summary: 19. Список операторов
+      description: 'Все учётные записи OPERATOR, включая заблокированные, одним списком, отсортированным по email. Доступ:
+        только ADMIN.'
+      operationId: list_operators_api_v1_admin_operators_get
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_OperatorList_'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+      - Клиенты и операторы
+      summary: 21. Создание оператора
+      description: 'Создаёт учётную запись с ролью OPERATOR и неподтверждённым email: оператор подтверждает email (метод 2)
+        перед первым входом. Доступ: только ADMIN.'
+      operationId: create_operator_api_v1_admin_operators_post
+      parameters:
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorCreateRequest'
+      responses:
+        '201':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_OperatorCreatedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: EMAIL_ALREADY_EXISTS — Email уже зарегистрирован.
+          content:
+            application/json:
+              examples:
+                EMAIL_ALREADY_EXISTS:
+                  summary: EMAIL_ALREADY_EXISTS
+                  value:
+                    error:
+                      code: EMAIL_ALREADY_EXISTS
+                      message: Email уже зарегистрирован.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/admin/operators/{operatorId}:
+    get:
+      tags:
+      - Клиенты и операторы
+      summary: 20. Карточка оператора
+      description: 'Находит учётную запись по идентификатору и роли OPERATOR. Доступ: только ADMIN.'
+      operationId: get_operator_api_v1_admin_operators__operatorId__get
+      parameters:
+      - name: operatorId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор оператора.
+          title: Operatorid
+        description: Идентификатор оператора.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_OperatorCard_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: ACCOUNT_NOT_FOUND — Учётная запись или Оператор не найдены.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  summary: ACCOUNT_NOT_FOUND
+                  value:
+                    error:
+                      code: ACCOUNT_NOT_FOUND
+                      message: Учётная запись или Оператор не найдены.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags:
+      - Клиенты и операторы
+      summary: 22. Редактирование и блокировка оператора
+      description: 'Изменяет ФИО, телефон или блокировку. При блокировке снимает is_logged_in; разблокированный оператор входит
+        заново. Доступ: только ADMIN.'
+      operationId: patch_operator_api_v1_admin_operators__operatorId__patch
+      parameters:
+      - name: operatorId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Идентификатор оператора.
+          title: Operatorid
+        description: Идентификатор оператора.
+      - name: X-User-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          description: Идентификатор (UUID) вошедшей учётной записи.
+          title: X-User-Id
+        description: Идентификатор (UUID) вошедшей учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorPatchRequest'
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataResponse_OperatorPatchedData_'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED — Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+          content:
+            application/json:
+              examples:
+                UNAUTHORIZED:
+                  summary: UNAUTHORIZED
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Нет обязательного X-User-Id, он некорректен, запись отсутствует или вход не выполнен.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: ACCOUNT_BLOCKED — Учётная запись заблокирована; FORBIDDEN — Роль запрещена для операции или нет доступа
+            к объекту.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_BLOCKED:
+                  summary: ACCOUNT_BLOCKED
+                  value:
+                    error:
+                      code: ACCOUNT_BLOCKED
+                      message: Учётная запись заблокирована.
+                      details: []
+                FORBIDDEN:
+                  summary: FORBIDDEN
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Роль запрещена для операции или нет доступа к объекту.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: ACCOUNT_NOT_FOUND — Учётная запись или Оператор не найдены.
+          content:
+            application/json:
+              examples:
+                ACCOUNT_NOT_FOUND:
+                  summary: ACCOUNT_NOT_FOUND
+                  value:
+                    error:
+                      code: ACCOUNT_NOT_FOUND
+                      message: Учётная запись или Оператор не найдены.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/palindrome:
+    post:
+      tags:
+      - 'ЛР3: вариант 28'
+      summary: Проверка строки на палиндром
+      operationId: palindrome_api_v1_palindrome_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PalindromeRequest'
+        required: true
+      responses:
+        '200':
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PalindromeResponse'
+        '400':
+          description: VALIDATION_ERROR — Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VALIDATION_ERROR:
+                  summary: VALIDATION_ERROR
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Тело запроса, путь или формат поля не прошли проверку; детали — в details.
+                      details: []
+        '429':
+          description: TOO_MANY_REQUESTS — Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько
+            секунд повторить.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                TOO_MANY_REQUESTS:
+                  summary: TOO_MANY_REQUESTS
+                  value:
+                    error:
+                      code: TOO_MANY_REQUESTS
+                      message: Превышен лимит запросов (middleware 429); заголовок Retry-After — через сколько секунд повторить.
+                      details: []
+        '500':
+          description: INTERNAL_ERROR — Непредвиденная ошибка сервера.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INTERNAL_ERROR:
+                  summary: INTERNAL_ERROR
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Непредвиденная ошибка сервера.
+                      details: []
+components:
+  schemas:
+    AccountData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор записи.
+        email:
+          type: string
+          title: Email
+          description: Email.
+        fullName:
+          type: string
+          title: Fullname
+          description: ФИО.
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Контактный телефон или null.
+        role:
+          type: string
+          title: Role
+          description: Роль учётной записи.
+        emailConfirmed:
+          type: boolean
+          title: Emailconfirmed
+          description: Признак подтверждения email.
+        driverLicenseNumber:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Driverlicensenumber
+          description: Номер удостоверения или null.
+        driverLicenseIssueDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Driverlicenseissuedate
+          description: Дата выдачи удостоверения или null.
+        driverLicenseExpiryDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Driverlicenseexpirydate
+          description: Последний день действия удостоверения или null.
+      type: object
+      required:
+      - id
+      - email
+      - fullName
+      - phone
+      - role
+      - emailConfirmed
+      - driverLicenseNumber
+      - driverLicenseIssueDate
+      - driverLicenseExpiryDate
+      title: AccountData
+    ArchivedData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор автомобиля.
+        archived:
+          type: boolean
+          title: Archived
+          description: Признак логического удаления.
+      type: object
+      required:
+      - id
+      - archived
+      title: ArchivedData
+    BrandData:
+      properties:
+        id:
+          type: integer
+          title: Id
+          description: Числовой идентификатор марки.
+        name:
+          type: string
+          title: Name
+          description: Название марки.
+      type: object
+      required:
+      - id
+      - name
+      title: BrandData
+    CarCard:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор автомобиля.
+        brand:
+          type: string
+          title: Brand
+          description: Название марки.
+        model:
+          type: string
+          title: Model
+          description: Название модели.
+        year:
+          type: integer
+          title: Year
+          description: Год выпуска.
+        registrationNumber:
+          type: string
+          title: Registrationnumber
+          description: Регистрационный номер.
+        transmission:
+          type: string
+          title: Transmission
+          description: Код из transmission_types.
+        fuelType:
+          type: string
+          title: Fueltype
+          description: Код из fuel_types.
+        seats:
+          type: integer
+          title: Seats
+          description: Количество мест.
+        dailyRate:
+          type: number
+          title: Dailyrate
+          description: Текущий суточный тариф, BYN.
+        status:
+          type: string
+          title: Status
+          description: Текущее состояние автомобиля.
+        available:
+          type: boolean
+          title: Available
+          description: Доступность сейчас или на заданный период.
+        isArchived:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Isarchived
+          description: 'Только для OPERATOR и ADMIN: признак архивной записи.'
+      type: object
+      required:
+      - id
+      - brand
+      - model
+      - year
+      - registrationNumber
+      - transmission
+      - fuelType
+      - seats
+      - dailyRate
+      - status
+      - available
+      title: CarCard
+    CarCreateRequest:
+      properties:
+        modelId:
+          type: integer
+          exclusiveMinimum: 0.0
+          title: Modelid
+          description: Положительный идентификатор модели.
+          examples:
+          - 11
+        year:
+          type: integer
+          title: Year
+          description: Год выпуска от 1950 до следующего календарного года.
+          examples:
+          - 2021
+        registrationNumber:
+          type: string
+          title: Registrationnumber
+          description: Уникальный регистрационный номер, 1–20 символов.
+          examples:
+          - 7890 MN-7
+        transmission:
+          type: string
+          minLength: 1
+          title: Transmission
+          description: Код из transmission_types.
+          examples:
+          - MANUAL
+        fuelType:
+          type: string
+          minLength: 1
+          title: Fueltype
+          description: Код из fuel_types.
+          examples:
+          - GASOLINE
+        seats:
+          type: integer
+          maximum: 9.0
+          minimum: 2.0
+          title: Seats
+          description: Количество мест от 2 до 9.
+          examples:
+          - 5
+        dailyRate:
+          anyOf:
+          - type: number
+          - type: string
+          title: Dailyrate
+          description: Положительный суточный тариф, BYN.
+          examples:
+          - 60.0
+        status:
+          anyOf:
+          - type: string
+            enum:
+            - AVAILABLE
+            - MAINTENANCE
+          - type: 'null'
+          title: Status
+          description: AVAILABLE (по умолчанию) или MAINTENANCE.
+      additionalProperties: false
+      type: object
+      required:
+      - modelId
+      - year
+      - registrationNumber
+      - transmission
+      - fuelType
+      - seats
+      - dailyRate
+      title: CarCreateRequest
+    CarCreatedData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор автомобиля.
+        registrationNumber:
+          type: string
+          title: Registrationnumber
+          description: Регистрационный номер.
+        status:
+          type: string
+          title: Status
+          description: Текущее состояние автомобиля.
+      type: object
+      required:
+      - id
+      - registrationNumber
+      - status
+      title: CarCreatedData
+    CarListItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор автомобиля.
+        brand:
+          type: string
+          title: Brand
+          description: Название марки.
+        model:
+          type: string
+          title: Model
+          description: Название модели.
+        dailyRate:
+          type: number
+          title: Dailyrate
+          description: Текущий суточный тариф, BYN.
+        status:
+          type: string
+          title: Status
+          description: 'Текущее состояние: AVAILABLE, RENTED или MAINTENANCE.'
+        available:
+          type: boolean
+          title: Available
+          description: Доступность сейчас или на заданный период.
+      type: object
+      required:
+      - id
+      - brand
+      - model
+      - dailyRate
+      - status
+      - available
+      title: CarListItem
+    CarPatchRequest:
+      properties:
+        modelId:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Modelid
+          description: Положительный идентификатор модели.
+        year:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Year
+          description: Год выпуска от 1950 до следующего календарного года.
+        registrationNumber:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Registrationnumber
+          description: Уникальный регистрационный номер, 1–20 символов.
+        transmission:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+          title: Transmission
+          description: Код из transmission_types.
+        fuelType:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+          title: Fueltype
+          description: Код из fuel_types.
+        seats:
+          anyOf:
+          - type: integer
+            maximum: 9.0
+            minimum: 2.0
+          - type: 'null'
+          title: Seats
+          description: Количество мест от 2 до 9.
+        dailyRate:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Dailyrate
+          description: Положительный суточный тариф, BYN.
+          examples:
+          - 65.0
+        status:
+          anyOf:
+          - type: string
+            enum:
+            - AVAILABLE
+            - MAINTENANCE
+          - type: 'null'
+          title: Status
+          description: AVAILABLE или MAINTENANCE.
+      additionalProperties: false
+      type: object
+      title: CarPatchRequest
+    CodeTitle:
+      properties:
+        code:
+          type: string
+          title: Code
+          description: Символьный код.
+        title:
+          type: string
+          title: Title
+          description: Наименование на русском языке.
+      type: object
+      required:
+      - code
+      - title
+      title: CodeTitle
+    ContactData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор учётной записи.
+        fullName:
+          type: string
+          title: Fullname
+          description: ФИО.
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Телефон или null.
+        driverLicenseNumber:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Driverlicensenumber
+          description: Номер удостоверения или null.
+        driverLicenseIssueDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Driverlicenseissuedate
+          description: Дата выдачи или null.
+        driverLicenseExpiryDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Driverlicenseexpirydate
+          description: Срок действия или null.
+      type: object
+      required:
+      - id
+      - fullName
+      - phone
+      - driverLicenseNumber
+      - driverLicenseIssueDate
+      - driverLicenseExpiryDate
+      title: ContactData
+    ContactPatchRequest:
+      properties:
+        driverLicenseNumber:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Driverlicensenumber
+          description: Номер удостоверения, 1–40 символов, уникален.
+          examples:
+          - AB1234569
+        driverLicenseIssueDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Driverlicenseissuedate
+          description: Дата выдачи удостоверения (ГГГГ-ММ-ДД), не позже текущей даты.
+        driverLicenseExpiryDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Driverlicenseexpirydate
+          description: Последний день действия удостоверения, не раньше даты выдачи.
+        fullName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Fullname
+          description: Непустое ФИО, до 200 символов.
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Контактный телефон до 25 символов; null очищает поле.
+          examples:
+          - '+375291110003'
+      additionalProperties: false
+      type: object
+      title: ContactPatchRequest
+    DataResponse_AccountData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountData'
+      type: object
+      required:
+      - data
+      title: DataResponse[AccountData]
+    DataResponse_ArchivedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/ArchivedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[ArchivedData]
+    DataResponse_CarCard_:
+      properties:
+        data:
+          $ref: '#/components/schemas/CarCard'
+      type: object
+      required:
+      - data
+      title: DataResponse[CarCard]
+    DataResponse_CarCreatedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/CarCreatedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[CarCreatedData]
+    DataResponse_ContactData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/ContactData'
+      type: object
+      required:
+      - data
+      title: DataResponse[ContactData]
+    DataResponse_DriverLicenseData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/DriverLicenseData'
+      type: object
+      required:
+      - data
+      title: DataResponse[DriverLicenseData]
+    DataResponse_EmailConfirmedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/EmailConfirmedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[EmailConfirmedData]
+    DataResponse_LoggedOutData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/LoggedOutData'
+      type: object
+      required:
+      - data
+      title: DataResponse[LoggedOutData]
+    DataResponse_LoginData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/LoginData'
+      type: object
+      required:
+      - data
+      title: DataResponse[LoginData]
+    DataResponse_OperatorCard_:
+      properties:
+        data:
+          $ref: '#/components/schemas/OperatorCard'
+      type: object
+      required:
+      - data
+      title: DataResponse[OperatorCard]
+    DataResponse_OperatorCreatedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/OperatorCreatedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[OperatorCreatedData]
+    DataResponse_OperatorList_:
+      properties:
+        data:
+          $ref: '#/components/schemas/OperatorList'
+      type: object
+      required:
+      - data
+      title: DataResponse[OperatorList]
+    DataResponse_OperatorPatchedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/OperatorPatchedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[OperatorPatchedData]
+    DataResponse_Page_CarListItem__:
+      properties:
+        data:
+          $ref: '#/components/schemas/Page_CarListItem_'
+      type: object
+      required:
+      - data
+      title: DataResponse[Page[CarListItem]]
+    DataResponse_Page_RentalListItem__:
+      properties:
+        data:
+          $ref: '#/components/schemas/Page_RentalListItem_'
+      type: object
+      required:
+      - data
+      title: DataResponse[Page[RentalListItem]]
+    DataResponse_PasswordChangedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PasswordChangedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[PasswordChangedData]
+    DataResponse_RegisterData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/RegisterData'
+      type: object
+      required:
+      - data
+      title: DataResponse[RegisterData]
+    DataResponse_RentalCard_:
+      properties:
+        data:
+          $ref: '#/components/schemas/RentalCard'
+      type: object
+      required:
+      - data
+      title: DataResponse[RentalCard]
+    DataResponse_RentalCreatedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/RentalCreatedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[RentalCreatedData]
+    DataResponse_RentalStatusChangedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/RentalStatusChangedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[RentalStatusChangedData]
+    DataResponse_RentalStatusData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/RentalStatusData'
+      type: object
+      required:
+      - data
+      title: DataResponse[RentalStatusData]
+    DataResponse_UpdatedData_:
+      properties:
+        data:
+          $ref: '#/components/schemas/UpdatedData'
+      type: object
+      required:
+      - data
+      title: DataResponse[UpdatedData]
+    DataResponse_list_BrandData__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/BrandData'
+          type: array
+          title: Data
+      type: object
+      required:
+      - data
+      title: DataResponse[list[BrandData]]
+    DataResponse_list_CodeTitle__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/CodeTitle'
+          type: array
+          title: Data
+      type: object
+      required:
+      - data
+      title: DataResponse[list[CodeTitle]]
+    DataResponse_list_ModelData__:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ModelData'
+          type: array
+          title: Data
+      type: object
+      required:
+      - data
+      title: DataResponse[list[ModelData]]
+    DriverLicenseData:
+      properties:
+        driverLicenseNumber:
+          type: string
+          title: Driverlicensenumber
+          description: Номер удостоверения.
+        driverLicenseIssueDate:
+          type: string
+          format: date
+          title: Driverlicenseissuedate
+          description: Дата выдачи удостоверения.
+        driverLicenseExpiryDate:
+          type: string
+          format: date
+          title: Driverlicenseexpirydate
+          description: Последний день действия удостоверения.
+      type: object
+      required:
+      - driverLicenseNumber
+      - driverLicenseIssueDate
+      - driverLicenseExpiryDate
+      title: DriverLicenseData
+    DriverLicenseRequest:
+      properties:
+        driverLicenseNumber:
+          type: string
+          title: Driverlicensenumber
+          description: Номер удостоверения, 1–40 символов, уникален.
+          examples:
+          - AB1234567
+        driverLicenseIssueDate:
+          type: string
+          format: date
+          title: Driverlicenseissuedate
+          description: Дата выдачи удостоверения.
+          examples:
+          - '2020-06-01'
+        driverLicenseExpiryDate:
+          type: string
+          format: date
+          title: Driverlicenseexpirydate
+          description: Последний день действия удостоверения.
+          examples:
+          - '2030-06-01'
+      additionalProperties: false
+      type: object
+      required:
+      - driverLicenseNumber
+      - driverLicenseIssueDate
+      - driverLicenseExpiryDate
+      title: DriverLicenseRequest
+    EmailConfirmedData:
+      properties:
+        emailConfirmed:
+          type: boolean
+          title: Emailconfirmed
+          description: Признак подтверждения email.
+      type: object
+      required:
+      - emailConfirmed
+      title: EmailConfirmedData
+    EmailRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+          description: Адрес, указанный при регистрации.
+          examples:
+          - kuznetsov@rental.example
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      title: EmailRequest
+    ErrorBody:
+      properties:
+        code:
+          type: string
+          title: Code
+          description: Машинный код из единого списка ошибок.
+        message:
+          type: string
+          title: Message
+          description: Пояснение для клиента.
+        details:
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+          type: array
+          title: Details
+          description: Список нарушений, возможен пустой массив.
+      type: object
+      required:
+      - code
+      - message
+      - details
+      title: ErrorBody
+    ErrorDetail:
+      properties:
+        field:
+          type: string
+          title: Field
+          description: Имя ошибочного поля.
+        message:
+          type: string
+          title: Message
+          description: Причина ошибки конкретного поля.
+      type: object
+      required:
+      - field
+      - message
+      title: ErrorDetail
+    ErrorResponse:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      type: object
+      required:
+      - error
+      title: ErrorResponse
+    LoggedOutData:
+      properties:
+        loggedOut:
+          type: boolean
+          title: Loggedout
+          description: Признак завершения сеанса.
+      type: object
+      required:
+      - loggedOut
+      title: LoggedOutData
+    LoginData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор записи; передаётся далее в заголовке X-User-Id.
+        email:
+          type: string
+          title: Email
+          description: Email.
+        fullName:
+          type: string
+          title: Fullname
+          description: ФИО.
+        role:
+          type: string
+          title: Role
+          description: 'Роль: USER, OPERATOR или ADMIN.'
+      type: object
+      required:
+      - id
+      - email
+      - fullName
+      - role
+      title: LoginData
+    LoginRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+          description: Email учётной записи.
+          examples:
+          - ivanov@rental.example
+        password:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Password
+          description: Пароль.
+          examples:
+          - User12345!
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      title: LoginRequest
+    ModelData:
+      properties:
+        id:
+          type: integer
+          title: Id
+          description: Числовой идентификатор модели.
+        brandId:
+          type: integer
+          title: Brandid
+          description: Идентификатор марки.
+        name:
+          type: string
+          title: Name
+          description: Название модели.
+      type: object
+      required:
+      - id
+      - brandId
+      - name
+      title: ModelData
+    OperatorCard:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор оператора.
+        email:
+          type: string
+          title: Email
+          description: Email.
+        fullName:
+          type: string
+          title: Fullname
+          description: ФИО.
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Телефон или null.
+        isBlocked:
+          type: boolean
+          title: Isblocked
+          description: Признак блокировки.
+        emailConfirmed:
+          type: boolean
+          title: Emailconfirmed
+          description: Признак подтверждения email.
+      type: object
+      required:
+      - id
+      - email
+      - fullName
+      - phone
+      - isBlocked
+      - emailConfirmed
+      title: OperatorCard
+    OperatorCreateRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+          description: Email оператора.
+          examples:
+          - new.operator@rental.example
+        password:
+          type: string
+          title: Password
+          description: Пароль 8–128 символов, буква и цифра.
+          examples:
+          - User12345!
+        fullName:
+          type: string
+          title: Fullname
+          description: ФИО.
+          examples:
+          - Соколова Ольга Игоревна
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Телефон до 25 символов.
+          examples:
+          - '+375291110006'
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      - fullName
+      title: OperatorCreateRequest
+    OperatorCreatedData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор оператора.
+        email:
+          type: string
+          title: Email
+          description: Email.
+        role:
+          type: string
+          title: Role
+          description: Всегда OPERATOR.
+        emailConfirmed:
+          type: boolean
+          title: Emailconfirmed
+          description: false — оператор подтверждает email перед первым входом.
+      type: object
+      required:
+      - id
+      - email
+      - role
+      - emailConfirmed
+      title: OperatorCreatedData
+    OperatorList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/OperatorListItem'
+          type: array
+          title: Items
+          description: Операторы, отсортированные по email.
+        total:
+          type: integer
+          title: Total
+          description: Количество операторов.
+      type: object
+      required:
+      - items
+      - total
+      title: OperatorList
+    OperatorListItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор оператора.
+        email:
+          type: string
+          title: Email
+          description: Email.
+        fullName:
+          type: string
+          title: Fullname
+          description: ФИО.
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Телефон или null.
+        isBlocked:
+          type: boolean
+          title: Isblocked
+          description: Признак блокировки.
+        createdAt:
+          type: string
+          title: Createdat
+          description: Момент создания записи.
+      type: object
+      required:
+      - id
+      - email
+      - fullName
+      - phone
+      - isBlocked
+      - createdAt
+      title: OperatorListItem
+    OperatorPatchRequest:
+      properties:
+        fullName:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Fullname
+          description: Непустое ФИО, до 200 символов.
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Телефон до 25 символов; null очищает поле.
+        isBlocked:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Isblocked
+          description: true — заблокировать, false — разблокировать.
+          examples:
+          - true
+      additionalProperties: false
+      type: object
+      title: OperatorPatchRequest
+    OperatorPatchedData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор оператора.
+        fullName:
+          type: string
+          title: Fullname
+          description: ФИО.
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Телефон или null.
+        isBlocked:
+          type: boolean
+          title: Isblocked
+          description: Признак блокировки.
+      type: object
+      required:
+      - id
+      - fullName
+      - phone
+      - isBlocked
+      title: OperatorPatchedData
+    Page_CarListItem_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/CarListItem'
+          type: array
+          title: Items
+          description: Элементы выборки.
+        total:
+          type: integer
+          title: Total
+          description: Количество записей до разбиения на страницы.
+        page:
+          type: integer
+          title: Page
+          description: Номер страницы от 1.
+        pageSize:
+          type: integer
+          title: Pagesize
+          description: Размер страницы от 1 до 100.
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - pageSize
+      title: Page[CarListItem]
+    Page_RentalListItem_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/RentalListItem'
+          type: array
+          title: Items
+          description: Элементы выборки.
+        total:
+          type: integer
+          title: Total
+          description: Количество записей до разбиения на страницы.
+        page:
+          type: integer
+          title: Page
+          description: Номер страницы от 1.
+        pageSize:
+          type: integer
+          title: Pagesize
+          description: Размер страницы от 1 до 100.
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - pageSize
+      title: Page[RentalListItem]
+    PalindromeData:
+      properties:
+        text:
+          type: string
+          title: Text
+        normalized:
+          type: string
+          title: Normalized
+        isPalindrome:
+          type: boolean
+          title: Ispalindrome
+        message:
+          type: string
+          title: Message
+      type: object
+      required:
+      - text
+      - normalized
+      - isPalindrome
+      - message
+      title: PalindromeData
+    PalindromeRequest:
+      properties:
+        text:
+          type: string
+          title: Text
+      additionalProperties: false
+      type: object
+      required:
+      - text
+      title: PalindromeRequest
+    PalindromeResponse:
+      properties:
+        data:
+          $ref: '#/components/schemas/PalindromeData'
+      type: object
+      required:
+      - data
+      title: PalindromeResponse
+    PasswordChangedData:
+      properties:
+        passwordChanged:
+          type: boolean
+          title: Passwordchanged
+          description: Признак успешной замены пароля.
+      type: object
+      required:
+      - passwordChanged
+      title: PasswordChangedData
+    PasswordResetRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+          description: Email учётной записи.
+          examples:
+          - ivanov@rental.example
+        newPassword:
+          type: string
+          title: Newpassword
+          description: Новый пароль по правилам регистрации.
+          examples:
+          - User98765!
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - newPassword
+      title: PasswordResetRequest
+    RegisterData:
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          title: Accountid
+          description: Идентификатор учётной записи.
+        email:
+          type: string
+          title: Email
+          description: Email в нижнем регистре.
+      type: object
+      required:
+      - accountId
+      - email
+      title: RegisterData
+    RegisterRequest:
+      properties:
+        driverLicenseNumber:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Driverlicensenumber
+          description: Номер удостоверения, 1–40 символов, уникален.
+          examples:
+          - AB1234569
+        driverLicenseIssueDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Driverlicenseissuedate
+          description: Дата выдачи удостоверения (ГГГГ-ММ-ДД), не позже текущей даты.
+        driverLicenseExpiryDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Driverlicenseexpirydate
+          description: Последний день действия удостоверения, не раньше даты выдачи.
+        email:
+          type: string
+          title: Email
+          description: Адрес до 320 символов, приводится к нижнему регистру.
+          examples:
+          - kuznetsov@rental.example
+        password:
+          type: string
+          title: Password
+          description: Пароль 8–128 символов, минимум одна буква и одна цифра.
+          examples:
+          - User12345!
+        fullName:
+          type: string
+          title: Fullname
+          description: Непустое ФИО, до 200 символов.
+          examples:
+          - Кузнецов Антон Иванович
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+          description: Контактный телефон до 25 символов.
+          examples:
+          - '+375291110007'
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      - fullName
+      title: RegisterRequest
+    RentalCard:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор аренды.
+        carId:
+          type: string
+          format: uuid
+          title: Carid
+          description: Идентификатор автомобиля.
+        startAt:
+          type: string
+          title: Startat
+          description: Начало периода.
+        endAt:
+          type: string
+          title: Endat
+          description: Конец периода.
+        status:
+          type: string
+          title: Status
+          description: Статус заявки (PENDING).
+        rentalDays:
+          type: integer
+          title: Rentaldays
+          description: Оплачиваемые сутки, от 1 до 365.
+        dailyRateSnapshot:
+          type: number
+          title: Dailyratesnapshot
+          description: Суточный тариф при оформлении, BYN.
+        totalPrice:
+          type: number
+          title: Totalprice
+          description: Стоимость в BYN.
+        accountId:
+          type: string
+          format: uuid
+          title: Accountid
+          description: Идентификатор учётной записи клиента.
+        driverLicenseNumber:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Driverlicensenumber
+          description: Номер удостоверения из текущего профиля клиента.
+      type: object
+      required:
+      - id
+      - carId
+      - startAt
+      - endAt
+      - status
+      - rentalDays
+      - dailyRateSnapshot
+      - totalPrice
+      - accountId
+      - driverLicenseNumber
+      title: RentalCard
+    RentalCreateRequest:
+      properties:
+        carId:
+          type: string
+          format: uuid
+          title: Carid
+          description: Идентификатор автомобиля.
+          examples:
+          - bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbb001
+        startAt:
+          type: string
+          format: date-time
+          title: Startat
+          description: Начало периода с часовым поясом, не в прошлом.
+          examples:
+          - '2026-11-20T10:00:00+03:00'
+        endAt:
+          type: string
+          format: date-time
+          title: Endat
+          description: Конец периода, строго позже начала, не более 365 суток.
+          examples:
+          - '2026-11-22T10:00:00+03:00'
+      additionalProperties: false
+      type: object
+      required:
+      - carId
+      - startAt
+      - endAt
+      title: RentalCreateRequest
+    RentalCreatedData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор аренды.
+        carId:
+          type: string
+          format: uuid
+          title: Carid
+          description: Идентификатор автомобиля.
+        startAt:
+          type: string
+          title: Startat
+          description: Начало периода.
+        endAt:
+          type: string
+          title: Endat
+          description: Конец периода.
+        status:
+          type: string
+          title: Status
+          description: Статус заявки (PENDING).
+        rentalDays:
+          type: integer
+          title: Rentaldays
+          description: Оплачиваемые сутки, от 1 до 365.
+        dailyRateSnapshot:
+          type: number
+          title: Dailyratesnapshot
+          description: Суточный тариф при оформлении, BYN.
+        totalPrice:
+          type: number
+          title: Totalprice
+          description: Стоимость в BYN.
+      type: object
+      required:
+      - id
+      - carId
+      - startAt
+      - endAt
+      - status
+      - rentalDays
+      - dailyRateSnapshot
+      - totalPrice
+      title: RentalCreatedData
+    RentalListItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор аренды.
+        carId:
+          type: string
+          format: uuid
+          title: Carid
+          description: Идентификатор автомобиля.
+        startAt:
+          type: string
+          title: Startat
+          description: Начало периода (ISO 8601).
+        endAt:
+          type: string
+          title: Endat
+          description: Конец периода (ISO 8601).
+        status:
+          type: string
+          title: Status
+          description: Статус заявки из rental_statuses.
+        totalPrice:
+          type: number
+          title: Totalprice
+          description: Стоимость в BYN = число суток × снимок тарифа.
+      type: object
+      required:
+      - id
+      - carId
+      - startAt
+      - endAt
+      - status
+      - totalPrice
+      title: RentalListItem
+    RentalStatusChangedData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор аренды.
+        status:
+          type: string
+          title: Status
+          description: Статус заявки.
+        updatedAt:
+          type: string
+          title: Updatedat
+          description: Момент последнего изменения.
+      type: object
+      required:
+      - id
+      - status
+      - updatedAt
+      title: RentalStatusChangedData
+    RentalStatusData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор аренды.
+        status:
+          type: string
+          title: Status
+          description: Статус заявки.
+      type: object
+      required:
+      - id
+      - status
+      title: RentalStatusData
+    RentalStatusRequest:
+      properties:
+        status:
+          type: string
+          enum:
+          - CONFIRMED
+          - ACTIVE
+          - COMPLETED
+          - CANCELLED
+          title: Status
+          description: Новый статус заявки.
+          examples:
+          - CONFIRMED
+      additionalProperties: false
+      type: object
+      required:
+      - status
+      title: RentalStatusRequest
+    UpdatedData:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Идентификатор записи.
+        updatedAt:
+          type: string
+          title: Updatedat
+          description: Момент последнего изменения (ISO 8601).
+      type: object
+      required:
+      - id
+      - updatedAt
+      title: UpdatedData
+tags:
+- name: Auth flow и учётная запись
+  description: Регистрация, подтверждение email, вход, восстановление пароля, профиль, удостоверение.
+- name: Справочники
+  description: Статусы, марки, модели, КПП, топливо.
+- name: Автомобили
+  description: Каталог, карточка, создание, редактирование, архивация.
+- name: Аренды
+  description: Заявки на аренду, расчёт стоимости, смена статусов.
+- name: Клиенты и операторы
+  description: Данные клиента для сотрудников, учётные записи операторов.
+- name: 'ЛР3: вариант 28'
+  description: Проверка строки на палиндром из лабораторной работы №3.
