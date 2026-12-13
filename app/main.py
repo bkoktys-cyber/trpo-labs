@@ -8,6 +8,7 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
+from fastapi.responses import RedirectResponse
 
 from app.errors import install_error_handlers
 from app.middleware import AccessControlMiddleware, RateLimitMiddleware
@@ -52,6 +53,12 @@ app.add_middleware(RateLimitMiddleware)
 
 for module in (auth, dictionaries, cars, rentals, staff, palindrome):
     app.include_router(module.router)
+
+
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+def root() -> RedirectResponse:
+    """Корень сайта (ЛР5): открытие адреса сервера сразу ведёт на документацию API."""
+    return RedirectResponse(url="/docs")
 
 
 def custom_openapi() -> dict:
